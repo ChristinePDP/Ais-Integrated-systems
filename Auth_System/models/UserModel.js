@@ -34,7 +34,7 @@ export const createUser = async (userProfile,email, password) => {
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-//changes 
+  //changes 
   const response = await fetch (
         `https://ais-simulated-legacy.onrender.com/api/students`, {
     method: 'POST',
@@ -44,7 +44,16 @@ export const createUser = async (userProfile,email, password) => {
     body: JSON.stringify(userProfile)
     }
   );
-  const result = await response.json();
+  
+  const result = await fetch(
+    `http://localhost:5000/auth/register`, {
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(userProfile)
+    }
+  );
 
 
   const [newUser] = await pool.query(
