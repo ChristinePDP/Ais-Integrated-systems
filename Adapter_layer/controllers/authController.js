@@ -16,6 +16,20 @@ export const registerStudent = async (req, res) => {
     }
 
     try {
+        // STEP 1 UNAHIN: I-save sa Auth_System database para ma-check kung duplicate
+        console.log('Step 1: Calling UserModel.createUser (Checking for duplicates)...');
+        const userProfile = {
+            name: firstName + ' ' + lastName,
+            birthdate: dob,
+            address: address || 'N/A',
+            program: course + ' ' + major,
+            studentStatus: status
+        };
+        const dbResult = await UserModel.createUser(userProfile, email, password);
+        console.log('✓ Database result:', dbResult);
+
+        // STEP 2 SUSUNOD: Kung successful sa database (hindi duplicate), saka lang i-send sa Legacy
+        console.log('Step 2: Calling authService.registerStudent...');
         const studentProfile = {
             firstName,
             lastName,
@@ -27,23 +41,8 @@ export const registerStudent = async (req, res) => {
             password,
             address
         };
-
-        // Step 1: Send student profile to legacy system via adapter
-        console.log('Step 1: Calling authService.registerStudent...');
         const legacyResult = await AuthService.registerStudent(studentProfile);
         console.log('✓ Legacy system response:', legacyResult);
-
-        // Step 2: Store email/password in Auth_System database
-        console.log('Step 2: Calling UserModel.createUser...');
-        const userProfile = {
-            name: firstName + ' ' + lastName,
-            birthdate: dob,
-            address: address || 'N/A',
-            program: course + ' ' + major,
-            studentStatus: status
-        };
-        const dbResult = await UserModel.createUser(userProfile, email, password);
-        console.log('✓ Database result:', dbResult);
 
         res.status(201).json({
             success: true,
@@ -53,12 +52,11 @@ export const registerStudent = async (req, res) => {
             }
         });
     } catch (error) {
+        // Kapag duplicate ang email, DITO agad siya babagsak. Ligtas ang Legacy API!
         console.error('❌ Registration error:', error.message);
-        console.error('Stack:', error.stack);
         res.status(error.statusCode || 500).json({
             success: false,
-            error: error.message || 'Internal Server Error',
-            details: process.env.NODE_ENV === 'development' ? error.stack : undefined
+            error: error.message || 'Internal Server Error'
         });
     }
 };

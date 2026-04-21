@@ -3,7 +3,7 @@ import validator from 'validator';
 import bcrypt from 'bcryptjs';
 import jwt from "jsonwebtoken";
 
-export const createUser = async (userProfile,email, password) => {
+export const createUser = async (userProfile, email, password) => {
 
   if (!email || !password) {
     const error = new Error('Email and Password are required.');
@@ -23,6 +23,7 @@ export const createUser = async (userProfile,email, password) => {
     throw error;
   }
 
+  // DITO NIYA ICHE-CHECK ANG DUPLICATE
   const [user] = await pool.query(
     "SELECT email FROM usertbl WHERE email = ?", [email]
   );
@@ -30,31 +31,10 @@ export const createUser = async (userProfile,email, password) => {
   if (user.length === 1) {
     const error = new Error(`The email ${email} is already used.`);
     error.statusCode = 400;
-    throw error;
+    throw error; // Kapag nag-throw ng error dito, HINDI na matutuloy ang susunod na code!
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
-  //changes 
-  const response = await fetch (
-        `https://ais-simulated-legacy.onrender.com/api/students`, {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(userProfile)
-    }
-  );
-  
-  const result = await fetch(
-    `http://localhost:5000/auth/register`, {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(userProfile)
-    }
-  );
-
 
   const [newUser] = await pool.query(
     "INSERT INTO usertbl (email, password) VALUES (?,?)",
