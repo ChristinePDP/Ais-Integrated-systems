@@ -1,62 +1,74 @@
-import * as AuthService from '../services/authService.js';
-import * as UserModel from '../../Auth_System/models/UserModel.js';
+  import * as AuthService from '../services/authService.js';
+  import * as AuthAdapter from '../adapters/authAdapter.js';
 
-export const registerStudent = async (req, res) => {
-    const {firstName, lastName, dob, course, major, status, email, password, address} = req.body;
+const AUTH_SYSTEM_URL = process.env.AUTH_SYSTEM_URL;
 
-    console.log('Received request body:', JSON.stringify(req.body, null, 2));
-    console.log('Extracted fields:', {firstName, lastName, dob, course, major, status, email, password});
+  export const registerStudent = async (req, res) => {
+    const { firstName, lastName, dob, course, major, status, email, password, address } = req.body;
 
-    // Validate required fields before processing
-    if (!firstName || !lastName) {
-        return res.status(400).json({
-            success: false,
-            error: 'firstName and lastName are required'
-        });
+    if (!firstName || !lastName || !email || !password) {
+        return res.status(400).json({ success: false, error: 'Required fields are missing.' });
     }
 
     try {
-        // STEP 1 UNAHIN: I-save sa Auth_System database para ma-check kung duplicate
-        console.log('Step 1: Calling UserModel.createUser (Checking for duplicates)...');
-        const userProfile = {
-            name: firstName + ' ' + lastName,
-            birthdate: dob,
-            address: address || 'N/A',
-            program: course + ' ' + major,
-            studentStatus: status
-        };
-        const dbResult = await UserModel.createUser(userProfile, email, password);
-        console.log('✓ Database result:', dbResult);
+        const checkResponse = await fetch(`${AUTH_SYSTEM_URL}/user/check-email`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email })
+        });
 
-        // STEP 2 SUSUNOD: Kung successful sa database (hindi duplicate), saka lang i-send sa Legacy
-        console.log('Step 2: Calling authService.registerStudent...');
-        const studentProfile = {
-            firstName,
-            lastName,
-            dob,
-            course,
-            major,
-            status,
-            email,
-            password,
-            address
-        };
+        if (!checkResponse.ok) {
+            return res.status(400).json({ success: false, error: `The email ${email} is already used.` });
+        }
+
+        const studentProfile = { firstName, lastName, dob, course, major, status, email, password, address };
         const legacyResult = await AuthService.registerStudent(studentProfile);
-        console.log('✓ Legacy system response:', legacyResult);
+        const legacyId = legacyResult._id || legacyResult.id;
 
-        res.status(201).json({
+        const authResponse = await fetch(`${AUTH_SYSTEM_URL}/user/register`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                firstname: firstName, lastName, dob, course, major, status, email, password, address, legacyId
+            })
+        });
+
+        const authResult = await authResponse.json();
+
+        if (!authResponse.ok) throw new Error(authResult.message || 'Auth System registration failed.');
+
+        return res.status(201).json({
             success: true,
-            message: {
-                legacy: legacyResult,
-                database: 'Account created successfully'
-            }
+            message: { authSystem: authResult.message, legacy: legacyResult }
         });
     } catch (error) {
-        // Kapag duplicate ang email, DITO agad siya babagsak. Ligtas ang Legacy API!
-        console.error('❌ Registration error:', error.message);
-        res.status(error.statusCode || 500).json({
-            success: false,
-            error: error.message || 'Internal Server Error'
-        });
+        return res.status(500).json({ success: false, error: error.message });
     }
 };
+
+  export const loginStudent = async (req, res) => {
+    const { email, password } = req.body;
+
+    try {
+
+      const authResponse = await fetch(`${AUTH_SYSTEM_URL}/user/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+
+      const authResult = await authResponse.json();
+      if (!authResponse.ok) throw new Error(authResult.message || 'Login failed.');
+
+      const token = authResult.message?.[0]?.token;
+      const legacyId = authResult.message?.[0]?.legacy_id; 
+
+      if (!legacyId) throw new Error('No legacy ID found. Please register a NEW account.');
+
+      const studentProfile = await AuthAdapter.getStudentProfile(legacyId);
+
+      return res.status(200).json({ success: true, token, studentProfile });
+    } catch (error) {
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  };

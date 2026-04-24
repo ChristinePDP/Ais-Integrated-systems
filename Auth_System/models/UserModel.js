@@ -3,7 +3,7 @@ import validator from 'validator';
 import bcrypt from 'bcryptjs';
 import jwt from "jsonwebtoken";
 
-export const createUser = async (userProfile, email, password) => {
+export const createUser = async (userProfile, email, password, legacyId) => {
 
   if (!email || !password) {
     const error = new Error('Email and Password are required.');
@@ -23,7 +23,6 @@ export const createUser = async (userProfile, email, password) => {
     throw error;
   }
 
-  // DITO NIYA ICHE-CHECK ANG DUPLICATE
   const [user] = await pool.query(
     "SELECT email FROM usertbl WHERE email = ?", [email]
   );
@@ -31,14 +30,14 @@ export const createUser = async (userProfile, email, password) => {
   if (user.length === 1) {
     const error = new Error(`The email ${email} is already used.`);
     error.statusCode = 400;
-    throw error; // Kapag nag-throw ng error dito, HINDI na matutuloy ang susunod na code!
+    throw error;
   }
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
   const [newUser] = await pool.query(
-    "INSERT INTO usertbl (email, password) VALUES (?,?)",
-    [email, hashedPassword]
+    "INSERT INTO usertbl (email, password, legacy_id) VALUES (?,?,?)",
+    [email, hashedPassword, legacyId || null]
   );
 
   return newUser;
@@ -87,4 +86,11 @@ export const getUser = async (id) => {
 
     const [user] = await pool.query('SELECT * FROM usertbl WHERE id = ?', [id]);
     return user;
+}
+
+export const getUserByEmail = async (email) => {
+  const [user] = await pool.query(
+    'SELECT * FROM usertbl WHERE email = ?', [email]
+  );
+  return user[0];
 }
